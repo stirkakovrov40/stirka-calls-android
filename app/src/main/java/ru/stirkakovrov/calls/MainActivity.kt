@@ -1,4 +1,4 @@
-package ru.stirkakovrov.calls
+package ru.stirkakov.calls
 
 import android.app.Activity
 import android.app.role.RoleManager
@@ -47,16 +47,16 @@ class MainActivity : Activity() {
 
         deviceId = EditText(this).apply {
             hint = "DEVICE ID"
-            singleLine = true
+            setSingleLine(true)
             setText(prefs.getString("device_id", ""))
         }
         addView(deviceId)
 
         deviceSecret = EditText(this).apply {
             hint = "DEVICE SECRET"
-            singleLine = true
+            setSingleLine(true)
             inputType = 129
-            setText(DeviceSecretStore.decrypt(this, prefs.getString("device_secret", null)))
+            setText(DeviceSecretStore.decrypt(this@MainActivity, prefs.getString("device_secret", null)))
         }
         addView(deviceSecret)
 
@@ -69,11 +69,15 @@ class MainActivity : Activity() {
                 if (id.isBlank() || secret.isBlank()) {
                     status.text = "Заполните оба поля."
                 } else {
-                    prefs.edit()
-                        .putString("device_id", id)
-                        .putString("device_secret", DeviceSecretStore.encrypt(this, secret))
-                        .apply()
-                    status.text = "Данные сохранены на телефоне."
+                    try {
+                        prefs.edit()
+                            .putString("device_id", id)
+                            .putString("device_secret", DeviceSecretStore.encrypt(this@MainActivity, secret))
+                            .apply()
+                        status.text = "Данные сохранены на телефоне."
+                    } catch (_: Exception) {
+                        status.text = "Не удалось безопасно сохранить секрет. Повторите попытку."
+                    }
                 }
             }
         })
