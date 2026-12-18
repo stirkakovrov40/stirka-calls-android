@@ -1,4 +1,4 @@
-package ru.stirkakovrov.calls
+package ru.stirkakov.calls
 
 import android.telecom.Call
 import android.telecom.CallScreeningService
