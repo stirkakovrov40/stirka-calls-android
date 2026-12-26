@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'fix/saved-contact-incoming-calls']
   workflow_dispatch:
 
 permissions:

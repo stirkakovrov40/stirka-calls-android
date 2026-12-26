@@ -1,12 +1,15 @@
 package ru.stirkakov.calls
 
+import android.Manifest
 import android.app.Activity
 import android.app.role.RoleManager
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -18,6 +21,12 @@ class MainActivity : Activity() {
     private lateinit var deviceSecret: EditText
     private lateinit var status: TextView
     private lateinit var diagnostics: TextView
+    private lateinit var contactsPermissionStatus: TextView
+
+    private companion object {
+        const val REQUEST_SCREENING_ROLE = 100
+        const val REQUEST_CONTACTS_PERMISSION = 101
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,14 +104,25 @@ class MainActivity : Activity() {
                     status.text = "На этом телефоне роль обработки звонков недоступна."
                 } else if (roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
                     status.text = "Обработка звонков уже включена."
+                    requestContactsForScreening()
                 } else {
                     startActivityForResult(
                         roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING),
-                        100
+                        REQUEST_SCREENING_ROLE
                     )
                 }
             }
         })
+
+        addView(Button(this).apply {
+            text = "Разрешить обработку звонков из контактов"
+            setOnClickListener { requestContactsForScreening() }
+        })
+
+        contactsPermissionStatus = TextView(this).apply {
+            textSize = 14f
+        }
+        addView(contactsPermissionStatus)
 
         status = TextView(this).apply {
             text = "Ожидание настройки."
@@ -115,13 +135,15 @@ class MainActivity : Activity() {
         }
         addView(diagnostics)
 
-        setContentView(layout)
+        setContentView(ScrollView(this).apply { addView(layout) })
         refreshDiagnostics()
+        refreshContactsPermissionStatus()
     }
 
     override fun onResume() {
         super.onResume()
         if (::diagnostics.isInitialized) refreshDiagnostics()
+        if (::contactsPermissionStatus.isInitialized) refreshContactsPermissionStatus()
     }
 
     private fun refreshDiagnostics() {
@@ -133,17 +155,55 @@ class MainActivity : Activity() {
         } else {
             "—"
         }
-        diagnostics.text = "Последняя проверка передачи: $result\nВремя: $timeText"
+        val receivedTimestamp = prefs.getLong("last_screened_call_time", 0L)
+        val receivedText = if (receivedTimestamp > 0L) {
+            SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(Date(receivedTimestamp))
+        } else {
+            "—"
+        }
+        diagnostics.text = "Последний вызов, полученный от Android: $receivedText\nПоследняя проверка передачи: $result\nВремя: $timeText"
+    }
+
+    private fun contactsPermissionGranted(): Boolean =
+        checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    private fun refreshContactsPermissionStatus() {
+        contactsPermissionStatus.text = if (contactsPermissionGranted()) {
+            "Звонки с сохранённых номеров: разрешены."
+        } else {
+            "Звонки с сохранённых номеров: Android может не передавать их в CRM. Разрешите доступ к контактам; приложение не читает и не отправляет список контактов."
+        }
+    }
+
+    private fun requestContactsForScreening() {
+        if (!contactsPermissionGranted()) {
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS_PERMISSION)
+        } else {
+            refreshContactsPermissionStatus()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CONTACTS_PERMISSION) {
+            refreshContactsPermissionStatus()
+            if (!contactsPermissionGranted()) {
+                status.text = "Доступ к контактам не предоставлен. Его можно включить в настройках Android."
+            }
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 100) {
+        if (requestCode == REQUEST_SCREENING_ROLE) {
             status.text = if (resultCode == RESULT_OK) {
                 "Обработка звонков разрешена."
             } else {
                 "Разрешение не предоставлено."
             }
+            if (resultCode == RESULT_OK) requestContactsForScreening()
         }
     }
 }

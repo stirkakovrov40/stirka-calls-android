@@ -24,6 +24,11 @@ class IncomingCallService : CallScreeningService() {
 
         if (details.callDirection != Call.Details.DIRECTION_INCOMING) return
 
+        // Track the callback independently of network success, without storing the caller's number.
+        getSharedPreferences("call_device", MODE_PRIVATE).edit()
+            .putLong("last_screened_call_time", System.currentTimeMillis())
+            .apply()
+
         val phone = details.handle?.schemeSpecificPart
         if (phone.isNullOrBlank()) {
             saveDiagnostic("Не удалось определить номер входящего вызова")
